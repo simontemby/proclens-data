@@ -167,7 +167,18 @@ def session():
 
 def discover(s):
     """The list page names each file by the week it covers."""
-    html = s.get(LIST, timeout=TIMEOUT).text
+    r = s.get(LIST, timeout=TIMEOUT)
+    html = r.text
+    # AusTender answers with a styled outage page (403 over the 2026-27
+    # Christmas shutdown) rather than the list. Say so, so the failure isn't
+    # mistaken for a layout change: the next run after it ends catches up.
+    title = re.search(r"<title>\s*([^<]*?)\s*</title>", html, re.I)
+    title = title.group(1) if title else ""
+    if r.status_code != 200 or re.search(r"shutdown|outage|maintenance|unavailable", title, re.I):
+        raise RuntimeError(
+            f"AusTender refused the export list: HTTP {r.status_code}"
+            + (f", page titled {title!r}" if title else "")
+            + ". The site is likely offline; the next run after it returns catches up.")
     out = []
     for guid, label in re.findall(
             r'href="/Reports/CnWeeklyExportDownload/([0-9a-f-]{20,})"[^>]*>\s*([^<]+?)\s*</a>', html):
